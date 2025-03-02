@@ -68,7 +68,7 @@ LLMetrics allows for various benchmarking experiments based on the configuration
 | **Output Length Impact** | Adjust `max_output` to test how different response sizes affect latency. | `"max_output": [50, 100, 500]` |
 | **Model Comparison** | Compare multiple models offered by the same provider. | `"providers": ["Google"], "models": ["Gemini-1.5", "Gemini-1.5-Pro", "Gemini-1.5-Flash"]` |
 
-## By modifying the experiment parameters, users can gain insights into **performance trends, provider optimizations, and workload efficiency**.
+By modifying the experiment parameters, users can gain insights into **performance trends, provider optimizations, and workload efficiency**.
 
 ### 5. Obtaining Results
 
