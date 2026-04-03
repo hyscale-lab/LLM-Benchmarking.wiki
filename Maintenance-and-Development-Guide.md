@@ -1,6 +1,6 @@
 This page is for maintainers and developers responsible for operating, maintaining, and extending LLMetrics.
 
-This document is intentionally public-facing.
+This document is intentionally public-facing and tool-agnostic. Keep internal personal tooling notes out of the wiki.
 
 ## What This Repository Does
 
@@ -77,17 +77,6 @@ Maintainers will usually be doing one of these:
 - Fixing dashboard/API regressions when data shape changes
 - Keeping benchmark configs aligned with current providers and models
 
-## Local Development Rules
-
-These are especially important local workflow rules for this repository:
-
-- Use `/Users/tttennnnn/miniconda3/envs/llmetrics/bin/python` for Python commands
-- Do not use bare `python`
-- Benchmark entry command:
-  `/Users/tttennnnn/miniconda3/envs/llmetrics/bin/python main.py -c config.json`
-- Use `/Users/tttennnnn/miniconda3/envs/llmetrics/bin/pip install -r requirements.txt` for dependencies
-- Do not commit one-off scripts
-
 ## Benchmark Config and Execution
 
 Typical benchmark config fields:
@@ -107,8 +96,8 @@ Typical benchmark config fields:
 Useful commands:
 
 ```bash
-/Users/tttennnnn/miniconda3/envs/llmetrics/bin/python main.py --list
-/Users/tttennnnn/miniconda3/envs/llmetrics/bin/python main.py -c config.json
+python main.py --list
+python main.py -c config.json
 ```
 
 Important validation behavior in [main.py](/Users/tttennnnn/Desktop/NTU/FYP/LLM-Benchmarking/main.py):
@@ -120,11 +109,20 @@ Important validation behavior in [main.py](/Users/tttennnnn/Desktop/NTU/FYP/LLM-
 
 ## Datasets and Environment Variables
 
-Non-static benchmarks depend on local dataset paths provided by environment variables:
+For local runs, non-static benchmarks depend on dataset paths provided by environment variables:
 
 - `TRACE_DATASET_PATH`
 - `MULTITURN_DATASET_PATH`
 - `VQA_DATASET_PATH`
+
+When running benchmarks locally, also set the provider credentials and other required environment variables described in [README.md](/Users/tttennnnn/Desktop/NTU/FYP/LLM-Benchmarking/README.md) before starting the run.
+
+In GitHub Actions, these paths are set by the benchmark workflow itself rather than by a committed config file. In `.github/workflows/compare_providers_streaming.yml`, the pipeline downloads datasets from GitHub Releases and exports the corresponding environment variables through `$GITHUB_ENV`:
+
+- Trace runs download `trace_conv.json` and set `TRACE_DATASET_PATH`
+- Cache-aware multiturn runs download `multiturn.json` and set `MULTITURN_DATASET_PATH`
+- No-cache multiturn runs download `multiturn_no_cache.json` and set `MULTITURN_DATASET_PATH`
+- VQA runs download `vqa_dataset.tar.gz`, extract `vqa.jsonl` and `val2014/`, then set `VQA_DATASET_PATH`
 
 Other important environment variables and secrets:
 
@@ -133,9 +131,9 @@ Other important environment variables and secrets:
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
 - `AWS_REGION`
-- `REACT_APP_API_URL`
+- `REACT_APP_API_URL` for deploying dashboard
 
-If a run unexpectedly fails, the first thing to check is whether the environment variables still point to valid credentials, regions, and local dataset paths.
+If a run unexpectedly fails, the first thing to check is whether the environment variables still point to valid credentials, regions, and dataset paths. For GitHub Actions failures, also verify that the expected release assets still exist and match the filenames used in the workflow.
 
 ## Prompt Caching Notes
 
@@ -143,9 +141,10 @@ Prompt caching behavior is provider-specific and worth preserving carefully duri
 
 - Anthropic and AWS Bedrock use explicit cache markers
 - Google creates an explicit cache resource before inference
-- Azure and OpenAI rely on automatic prefix caching
-- Groq benefits from hardware-level KV caching but does not expose standard cache accounting
-- Cloudflare, Hyperbolic, PerplexityAI, and TogetherAI currently have no caching support in this repo
+- The rest requires no code changes to leverage prompt caching (either no support or automatic caching)
+  - Based on latest findings, Azure, OpenAI, and Groq rely on automatic caching
+  - Groq's API usage data does not expose cache read/write accounting
+  - Cloudflare, Hyperbolic, PerplexityAI, and TogetherAI do not have prompt caching support
 
 There are also branch-specific differences in multiturn behavior, especially around the `ttft-analysis` branch versus `main`. If a future admin is comparing old CSV logs or papers against current code, this difference matters.
 
@@ -153,9 +152,9 @@ There are also branch-specific differences in multiturn behavior, especially aro
 
 Current workflows in `.github/workflows/` include:
 
-- `baseline_single_model.yml`
-- `baseline_multiple_models.yml`
-- `compare_providers.yml`
+- `baseline_single_model.yml` (inactive/stale)
+- `baseline_multiple_models.yml` (inactive/stale)
+- `compare_providers.yml` (inactive/stale)
 - `compare_providers_streaming.yml`
 - `deploy_dashboard.yml`
 - `deploy_function.yml`
@@ -166,65 +165,7 @@ Current workflows in `.github/workflows/` include:
 
 Deployment behavior to know:
 
+- `compare_providers_streaming.yml` is the workflow responsible for the weekly benchmark runs
+- That workflow also prepares benchmark datasets by downloading release assets and exporting dataset paths at runtime
 - [deploy_function.yml](/Users/tttennnnn/Desktop/NTU/FYP/LLM-Benchmarking/.github/workflows/deploy_function.yml) deploys Lambda code on pushes to `main` when `function/**` or workflow files change
 - [deploy_dashboard.yml](/Users/tttennnnn/Desktop/NTU/FYP/LLM-Benchmarking/.github/workflows/deploy_dashboard.yml) deploys the React dashboard on every push to `main`
-
-This means a push to `main` can have production effects. Treat `main` as a deployment branch, not just a collaboration branch.
-
-## Maintainer Access Checklist
-
-Anyone taking responsibility for maintenance or development should have:
-
-- Access to repository settings and Actions
-- Access to required GitHub secrets
-- AWS access for Lambda and DynamoDB
-- Access to provider API credentials or the credential management process
-- Access to the benchmark datasets or instructions for obtaining them
-- Context on which workflows are still actively used versus historical
-- Awareness of the repository's local development conventions and command paths
-
-## Common Maintenance Tasks
-
-### Add or update a provider model
-
-1. Update the provider's `model_map` in `providers/`
-2. Verify the provider still supports the benchmarked features used in this repo
-3. Run `main.py --list` to confirm the mapping is exposed correctly
-4. Test with a small local config before changing experiment configs or workflows
-
-### Adjust dashboard/API behavior
-
-1. Update the Lambda response shape in `function/function.py` if needed
-2. Update dashboard API usage in `dashboardUI/src/services/api.js`
-3. Verify pages consuming that data still render correctly
-4. Be careful when changing metric field names because historical DynamoDB data may still use the old schema
-
-### Run a manual benchmark safely
-
-1. Start from an existing config in `benchmarking/experiments/`
-2. Reduce scope first, such as one provider and one model
-3. Confirm the required dataset path or API key exists before running
-4. Enable `"backend": true` only if the run should persist to DynamoDB
-
-## Risks and Footguns
-
-- Provider APIs change often; model IDs and SDK assumptions can drift
-- The dashboard deploys on every push to `main`
-- The Lambda deploy also triggers from workflow changes, not only function code changes
-- Multiturn results can be misinterpreted if you do not account for branch-specific behavior
-- Secrets and dataset paths are external to the repo, so failures are often environmental rather than code bugs
-
-## Suggested Wiki Structure
-
-If you want to expand the wiki beyond a single page, a good structure is:
-
-- `Maintenance and Development Guide`
-- `Running Benchmarks`
-- `Provider Maintenance`
-- `Dashboard and Lambda Deployment`
-- `Datasets and Secrets`
-- `Known Branch Differences`
-
-## Maintainer Notes
-
-If you update this page later, keep it aligned with the repository's actual development workflow, deployment setup, and operational conventions.
