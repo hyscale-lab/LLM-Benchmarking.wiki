@@ -1,6 +1,6 @@
 This page is for maintainers and developers responsible for operating, maintaining, and extending LLMetrics.
 
-This document is intentionally public-facing and tool-agnostic. Keep internal personal tooling notes out of the wiki.
+This document is intentionally public-facing.
 
 ## What This Repository Does
 
